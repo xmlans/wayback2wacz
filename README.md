@@ -67,3 +67,7 @@ pytest
 
 测试不联网，用内存里的假 Wayback 跑完整流程，并用官方 `wacz` 校验结果、用 `cdxj-indexer` 核对索引。
 设计说明见 [DESIGN.md](https://github.com/xmlans/wayback2wacz/blob/main/DESIGN.md)。
+
+## 许可证
+
+[GPL-2.0](https://github.com/xmlans/wayback2wacz/blob/main/LICENSE)
