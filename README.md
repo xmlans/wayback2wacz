@@ -70,4 +70,5 @@ pytest
 
 ## 许可证
 
-[GPL-2.0](https://github.com/xmlans/wayback2wacz/blob/main/LICENSE)
+[GPL-2.0](https://github.com/xmlans/wayback2wacz/blob/main/LICENSE) 或（由你选择）任何更新版本（`GPL-2.0-or-later`）。
+0.1.0 版仅以 GPL-2.0 授权。
