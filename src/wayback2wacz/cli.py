@@ -57,7 +57,8 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("--mime", action="append", default=[], metavar="类型", help='只要这种类型，如 "image/*"；可重复')
     g.add_argument("--status", action="append", default=[], metavar="状态码", help='只要这种状态码，如 200 或 "30?"；可重复')
     g.add_argument("--collapse", choices=COLLAPSE, default="none",
-                   help="每个网址按内容或时间段去重，保留最早一份（默认 none，全部保留）")
+                   help="每个网址按内容或时间段去重，保留最早一份；latest 则只留最新的正常存档，"
+                        "相当于最新的整站快照（默认 none，全部保留）")
     g.add_argument("--limit", type=_positive, metavar="N", help="最多选取 N 份存档（不含补全的素材）")
     g.add_argument("--with-assets", action="store_true", help="补全页面用到的图片、样式、脚本等，包括外站的")
     g.add_argument("--dry-run", action="store_true", help="只列出会下载的存档，不下载")

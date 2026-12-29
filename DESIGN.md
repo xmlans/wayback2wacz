@@ -23,6 +23,7 @@
   offset/length；续传时截掉 WARC 多出的部分，数据库多出的记录重新下载。全部成功后才删除状态目录。
 - SQLite 用 WAL + synchronous=NORMAL：机械硬盘上逐条落盘每次约 0.2 秒。
 - 去重用唯一键：none / digest / daily / monthly / yearly，保留最早一份。
+- latest 取每个 urlkey 最新的 200，没有才取其他；CDX 按 urlkey、时间排序，逐批归并，跨批的那一行存在 meta.carry。
 - CDX 的 warc/revisit 行状态码为 "-"，按同 urlkey 同 digest 的前一行补全 MIME 和状态，再筛选。
 - 索引直接由 SQLite 按 urlkey、时间排序生成（surt.surt 计算 urlkey），不用 cdxj-indexer：
   它在 Windows 上用系统编码和 CRLF 写临时文件。测试里拿它做对照（它会多出一条 warcinfo）。

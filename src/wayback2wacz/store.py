@@ -34,6 +34,7 @@ COLLAPSE = {
     "daily": lambda r: f"{r['urlkey']}|{r['timestamp'][:8]}",
     "monthly": lambda r: f"{r['urlkey']}|{r['timestamp'][:6]}",
     "yearly": lambda r: f"{r['urlkey']}|{r['timestamp'][:4]}",
+    "latest": lambda r: r["urlkey"],  # rows are first reduced by pick_latest
 }
 DEFAULT_PORT = re.compile(r"^(http://[^/?#]*?):80(?=[/?#]|$)|^(https://[^/?#]*?):443(?=[/?#]|$)", re.I)
 
@@ -69,6 +70,27 @@ def wanted(row: dict, mimes: list[str], statuses: list[str]) -> bool:
         return True  # unresolved: keep it rather than silently lose a match
     return ((not mimes or any(fnmatch(row["mimetype"].lower(), m.lower()) for m in mimes))
             and (not statuses or any(fnmatch(row["statuscode"], s) for s in statuses)))
+
+
+def _usable(row: dict) -> bool:
+    return row["statuscode"] == "200" or row["mimetype"] == "warc/revisit"
+
+
+def pick_latest(rows: Iterable[dict], carry: dict | None) -> tuple[list[dict], dict | None]:
+    """Reduce rows sorted by URL key and time to the newest usable one per URL.
+
+    Once a site is gone, its newest captures are often errors or redirects to a parking
+    page, so those count only for URLs that never returned 200. The last URL may continue
+    in the next batch, so its best row so far is returned as the new carry.
+    """
+    finished = []
+    for row in rows:
+        if carry and carry["urlkey"] != row["urlkey"]:
+            finished.append(carry)
+            carry = row
+        elif not carry or _usable(row) or not _usable(carry):
+            carry = row
+    return finished, carry
 
 
 class Store:

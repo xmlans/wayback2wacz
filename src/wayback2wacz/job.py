@@ -7,7 +7,7 @@ from typing import Callable
 
 from .assets import inspect
 from .client import Capture, CaptureError, Stopped, TooLarge, TransientError, WaybackClient
-from .store import RevisitResolver, Store, clean_url, wanted
+from .store import RevisitResolver, Store, clean_url, pick_latest, wanted
 from .warcout import WarcOutput, mime_type
 
 MAX_ASSET_DEPTH = 3
@@ -36,8 +36,13 @@ def list_captures(client: WaybackClient, store: Store, query: Query,
     resolver = RevisitResolver()
     for rows, resume in client.list_captures(query.url, query.start, query.end, store.get("resume")):
         rows = [resolver.resolve(row) for row in rows]
-        store.add_main([r for r in rows if wanted(r, query.mimes, query.statuses)],
-                       query.collapse, query.limit, resume=resume)
+        rows = [r for r in rows if wanted(r, query.mimes, query.statuses)]
+        carry = None
+        if query.collapse == "latest":
+            rows, carry = pick_latest(rows, store.get("carry"))
+            if carry and not resume:
+                rows, carry = [*rows, carry], None
+        store.add_main(rows, query.collapse, query.limit, resume=resume, carry=carry)
         report()
         if query.limit is not None and store.count("main") >= query.limit:
             break

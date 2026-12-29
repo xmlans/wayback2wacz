@@ -143,6 +143,21 @@ def test_without_assets_only_matching_urls(site, tmp_path):
         ("http://e.com/", "2015"), ("http://e.com/", "2016"), ("http://e.com/z", "2015")]
 
 
+def test_latest_builds_one_snapshot_from_different_years(tmp_path, monkeypatch):
+    site = (FakeWayback()
+            .add("20100101000000", "http://e.com/", b"<title>old</title>")
+            .add("20190101000000", "https://e.com/", b"<title>new</title>")
+            .add("20230101000000", "http://e.com/", b"gone", status=404)
+            .add("20120101000000", "http://e.com/a", b"<title>A</title>")
+            .add("20110101000000", "http://e.com/moved", status=301, location="/x")
+            .add("20130101000000", "http://e.com/moved", status=301, location="/y"))
+    out = tmp_path / "a.wacz"
+    assert site.run("e.com/*", "-o", out, "--collapse", "latest") == cli.OK
+    files, index = check(out, tmp_path, monkeypatch)
+    assert [(f["url"], ts[:4]) for _, ts, f in index] == [
+        ("https://e.com/", "2019"), ("http://e.com/a", "2012"), ("http://e.com/moved", "2013")]
+
+
 def test_failures_are_reported_then_retried(site, tmp_path, monkeypatch):
     out = tmp_path / "a.wacz"
     site.broken.add("http://e.com/z")

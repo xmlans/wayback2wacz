@@ -18,6 +18,9 @@ pip install wayback2wacz
 # 整个目录，2015 到 2020 年，每个网址每年留一份
 wayback2wacz "example.org/*" -o example.wacz --from 2015 --to 2020 --collapse yearly
 
+# 最新的整站快照：每个网址只取最新的正常存档，来自不同年份的页面拼成一个文件
+wayback2wacz "example.org/*" -o latest.wacz --collapse latest --with-assets
+
 # 单个页面，连同它用到的图片、样式和脚本（包括外站的）
 wayback2wacz "example.org/post/1" -o post.wacz --with-assets
 
@@ -32,10 +35,17 @@ wayback2wacz "*.example.org" -o all.wacz --dry-run
 | `--from` / `--to` | 日期范围，如 `2015`、`2015-06`、`2015-06-30` |
 | `--mime "image/*"` | 只要某种类型，可重复 |
 | `--status 200` | 只要某种状态码，可重复，支持 `"30?"` |
-| `--collapse` | 去重：`digest`（内容相同）、`daily`、`monthly`、`yearly`，保留最早一份 |
+| `--collapse` | 去重：`digest`（内容相同）、`daily`、`monthly`、`yearly` 保留最早一份；`latest` 每个网址只留最新一份 |
 | `--with-assets` | 补全页面素材 |
 | `--delay` / `--workers` | 请求间隔（默认 1 秒）和并发数（默认 2） |
 | `--max-size` | 跳过更大的文件，单位 MB（默认 1024） |
+
+### 关于 `--collapse latest`
+
+- 优先取最新的 200 存档。网站关停后最新的存档往往是 404 或跳到域名停放页，所以只有从没返回过 200 的网址，
+  才会取最新的其他存档。
+- 域名后来换了主人时，最新的 200 可能是别人的内容；用 `--to` 限定到网站还正常的时候，如 `--to 2018`。
+- 各页面来自不同时间，旧页面可能需要旧版的样式和图片；加上 `--with-assets` 会按每个页面的时间补齐。
 
 ## 中断和失败
 
