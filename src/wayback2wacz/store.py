@@ -46,9 +46,9 @@ def clean_url(url: str) -> str:
 
 
 class RevisitResolver:
-    """CDX lists unchanged captures as warc/revisit with no status.
+    """CDX lists unchanged captures as warc/revisit, with no status and a tiny length.
 
-    Copy both from the earlier row with the same URL key and digest. A revisit whose
+    Copy all three from the earlier row with the same URL key and digest. A revisit whose
     first capture lies outside the requested dates stays unresolved.
     """
 
@@ -59,9 +59,9 @@ class RevisitResolver:
         if row["urlkey"] != self._key:
             self._key, self._seen = row["urlkey"], {}
         if row["mimetype"] == "warc/revisit":
-            mime, status = self._seen.get(row["digest"], ("warc/revisit", "-"))
-            return {**row, "mimetype": mime, "statuscode": status}
-        self._seen[row["digest"]] = (row["mimetype"], row["statuscode"])
+            mime, status, length = self._seen.get(row["digest"], ("warc/revisit", "-", "-"))
+            return {**row, "mimetype": mime, "statuscode": status, "length": length}
+        self._seen[row["digest"]] = (row["mimetype"], row["statuscode"], row["length"])
         return row
 
 
@@ -121,6 +121,8 @@ class Store:
     def add_main(self, rows: Iterable[dict], collapse: str, limit: int | None, **progress) -> None:
         """Queue CDX rows and record listing progress in one transaction."""
         key = COLLAPSE[collapse]
+        # [bytes, captures of unknown size]; absent if an older version began the listing
+        estimate = self.get("estimate", None if self.get("resume") else [0, 0])
         with self.db:
             room = None if limit is None else limit - self.count("main")
             for row in rows:
@@ -132,7 +134,12 @@ class Store:
                     ("m|" + key(row), row["original"], row["timestamp"])).rowcount
                 if room is not None:
                     room -= added
-            self._set(progress)
+                if added and estimate:
+                    if row["length"].isdigit():
+                        estimate[0] += int(row["length"])
+                    else:
+                        estimate[1] += 1
+            self._set(progress if estimate is None else {**progress, "estimate": estimate})
 
     def pending(self, exclude: set[int], limit: int) -> list[sqlite3.Row]:
         rows = self.db.execute(

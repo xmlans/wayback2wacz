@@ -133,7 +133,7 @@ def test_full_export_with_assets(site, tmp_path, monkeypatch, capsys):
     assert (package["mainPageUrl"], package["mainPageDate"]) == ("http://e.com/", "2016-01-01T00:00:00Z")
     assert not (tmp_path / "site.wacz.state").exists()
     assert "http://e.com/gone.png" in (tmp_path / "site.wacz.failures.csv").read_text("utf-8-sig")
-    assert "没有存档" in capsys.readouterr().out
+    assert "Assets not in the Wayback Machine: 2" in capsys.readouterr().out
 
 
 def test_without_assets_only_matching_urls(site, tmp_path):
@@ -241,7 +241,8 @@ def test_guards(site, tmp_path, capsys):
     assert site.run("nothing.com/*", "-o", out) == cli.ERROR
     assert list(tmp_path.iterdir()) == []
     assert site.run("e.com/*", "-o", out, "--dry-run", "--limit", 2) == cli.OK
-    assert len(capsys.readouterr().out.splitlines()) == 2 and list(tmp_path.iterdir()) == []
+    shown = capsys.readouterr()
+    assert "Estimated WACZ size" in shown.err and len(shown.out.splitlines()) == 2 and list(tmp_path.iterdir()) == []
     site.broken.add("http://e.com/z")
     site.run("e.com/*", "-o", out, "--retries", 1)
     assert site.run("e.com/*", "-o", out, "--collapse", "digest") == cli.ERROR  # different job

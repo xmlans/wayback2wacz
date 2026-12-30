@@ -53,7 +53,7 @@ def test_clean_url(url, expected):
 
 def test_revisits_take_type_from_earlier_row():
     def row(key, digest, mime, status):
-        return {"urlkey": key, "digest": digest, "mimetype": mime, "statuscode": status}
+        return {"urlkey": key, "digest": digest, "mimetype": mime, "statuscode": status, "length": "1"}
     r = RevisitResolver()
     r.resolve(row("a", "D", "image/png", "200"))
     assert not wanted(r.resolve(row("a", "D", "warc/revisit", "-")), ["text/*"], [])

@@ -27,13 +27,13 @@ class JobError(Exception):
 def _date(value: str) -> str:
     digits = re.sub(r"[-:T ]", "", value)
     if not re.fullmatch(r"\d{4}(\d\d){0,5}", digits):
-        raise argparse.ArgumentTypeError("日期格式应为 2015、2015-06 或 2015-06-30")
+        raise argparse.ArgumentTypeError("expected a date such as 2015, 2015-06 or 2015-06-30")
     return digits
 
 
 def _positive(value: str) -> int:
     if not value.isdigit() or int(value) < 1:
-        raise argparse.ArgumentTypeError("必须是正整数")
+        raise argparse.ArgumentTypeError("expected a positive whole number")
     return int(value)
 
 
@@ -43,40 +43,71 @@ def _delay(value: str) -> float:
     except ValueError:
         number = -1
     if not 0 <= number < 3600:
-        raise argparse.ArgumentTypeError("必须是 0 到 3600 之间的秒数")
+        raise argparse.ArgumentTypeError("expected a number of seconds from 0 to 3600")
     return number
 
 
 def parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="wayback2wacz", description="把 Wayback Machine 的存档保存为 WACZ 文件")
-    p.add_argument("url", help='网址；整站用 "*.example.org"，目录用 "example.org/*"')
-    p.add_argument("-o", "--output", required=True, type=Path, help="输出的 .wacz 文件")
-    g = p.add_argument_group("选择存档")
-    g.add_argument("--from", dest="start", type=_date, metavar="日期", help="起始日期，如 2015 或 2015-06-30")
-    g.add_argument("--to", dest="end", type=_date, metavar="日期", help="结束日期（包含）")
-    g.add_argument("--mime", action="append", default=[], metavar="类型", help='只要这种类型，如 "image/*"；可重复')
-    g.add_argument("--status", action="append", default=[], metavar="状态码", help='只要这种状态码，如 200 或 "30?"；可重复')
+    p = argparse.ArgumentParser(prog="wayback2wacz", description="Save Wayback Machine captures as a WACZ file.")
+    p.add_argument("url",
+                   help='a URL; "example.org/*" for everything under it, "*.example.org" to include subdomains')
+    p.add_argument("-o", "--output", required=True, type=Path, help="the .wacz file to write")
+    g = p.add_argument_group("choosing captures")
+    g.add_argument("--from", dest="start", type=_date, metavar="DATE",
+                   help="earliest date, such as 2015 or 2015-06-30")
+    g.add_argument("--to", dest="end", type=_date, metavar="DATE", help="latest date (inclusive)")
+    g.add_argument("--mime", action="append", default=[], metavar="TYPE",
+                   help='only this media type, such as "image/*"; repeatable')
+    g.add_argument("--status", action="append", default=[], metavar="CODE",
+                   help='only this HTTP status, such as 200 or "30?"; repeatable')
     g.add_argument("--collapse", choices=COLLAPSE, default="none",
-                   help="每个网址按内容或时间段去重，保留最早一份；latest 则只留最新的正常存档，"
-                        "相当于最新的整站快照（默认 none，全部保留）")
-    g.add_argument("--limit", type=_positive, metavar="N", help="最多选取 N 份存档（不含补全的素材）")
-    g.add_argument("--with-assets", action="store_true", help="补全页面用到的图片、样式、脚本等，包括外站的")
-    g.add_argument("--dry-run", action="store_true", help="只列出会下载的存档，不下载")
-    g = p.add_argument_group("下载")
-    g.add_argument("--workers", type=_positive, default=2, metavar="N", help="并发下载数（默认 2）")
-    g.add_argument("--delay", type=_delay, default=1.0, metavar="秒",
-                   help="两次请求的最小间隔（默认 1；太快会被 Wayback 暂时封锁）")
-    g.add_argument("--retries", type=_positive, default=6, metavar="N", help="临时错误的重试次数（默认 6）")
-    g.add_argument("--max-size", type=_positive, default=1024, metavar="MB", help="跳过更大的文件（默认 1024）")
-    g.add_argument("--warc-size", type=_positive, default=1024, metavar="MB", help="单个 WARC 的大致上限（默认 1024）")
-    g.add_argument("--proxy", metavar="URL", help="代理，如 socks5://127.0.0.1:1080")
-    g.add_argument("--user-agent", default=USER_AGENT, metavar="UA", help="请求使用的 User-Agent")
-    g = p.add_argument_group("输出")
-    g.add_argument("--title", help="WACZ 的标题")
-    g.add_argument("--description", default="", help="WACZ 的说明（Markdown）")
-    g.add_argument("--overwrite", action="store_true", help="允许覆盖已有的输出文件")
+                   help="keep only the first capture of each URL per distinct content (digest) or period; "
+                        "latest keeps the newest working capture of each URL instead, giving a snapshot "
+                        "of the whole site (default: none, keep all)")
+    g.add_argument("--limit", type=_positive, metavar="N", help="choose at most N captures, not counting assets")
+    g.add_argument("--with-assets", action="store_true",
+                   help="also save the images, styles, scripts etc. that pages use, even from other sites")
+    g.add_argument("--dry-run", action="store_true",
+                   help="list the chosen captures and the estimated size without downloading")
+    g = p.add_argument_group("downloading")
+    g.add_argument("--workers", type=_positive, default=2, metavar="N", help="parallel downloads (default: 2)")
+    g.add_argument("--delay", type=_delay, default=1.0, metavar="SECONDS",
+                   help="minimum time between requests (default: 1; Wayback blocks faster clients for a while)")
+    g.add_argument("--retries", type=_positive, default=6, metavar="N",
+                   help="retries after a temporary error (default: 6)")
+    g.add_argument("--max-size", type=_positive, default=1024, metavar="MB",
+                   help="skip larger files (default: 1024)")
+    g.add_argument("--warc-size", type=_positive, default=1024, metavar="MB",
+                   help="approximate size limit of each WARC inside the WACZ (default: 1024)")
+    g.add_argument("--proxy", metavar="URL", help="proxy, such as socks5://127.0.0.1:1080")
+    g.add_argument("--user-agent", default=USER_AGENT, metavar="UA", help="User-Agent to send")
+    g = p.add_argument_group("output")
+    g.add_argument("--title", help="title of the WACZ")
+    g.add_argument("--description", default="", help="description of the WACZ (Markdown)")
+    g.add_argument("--overwrite", action="store_true", help="replace an existing output file")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
+
+
+def _size(count: int) -> str:
+    size, unit = count / 1024, "KB"
+    for bigger in ("MB", "GB", "TB"):
+        if size < 1024:
+            break
+        size, unit = size / 1024, bigger
+    return f"{size:.1f} {unit}"
+
+
+def _show_estimate(store: Store, with_assets: bool) -> None:
+    if not (estimate := store.get("estimate")):
+        return
+    known, unknown = estimate
+    text = f"Estimated WACZ size: about {_size(known)}"
+    if unknown:
+        text += f", plus {unknown} of unknown size"
+    if with_assets:
+        text += " (not counting assets, which are found only while downloading)"
+    print(text, file=sys.stderr)
 
 
 class Progress:
@@ -100,21 +131,21 @@ class Progress:
 
     def listing(self, final=False) -> None:
         if self._due(final):
-            self._show(f"查询存档：已选 {self.store.count('main')} 份", final)
+            self._show(f"Listing captures: {self.store.count('main')} chosen", final)
 
     def downloading(self, final=False) -> None:
         if not self._due(final):
             return
         count = self.store.count
-        text = f"下载：剩余 {count(None, 'pending')}，已保存 {count(None, 'done')}"
+        text = f"Downloading: {count(None, 'pending')} left, {count(None, 'done')} saved"
         if count("asset"):
-            text += f"（素材 {count('asset', 'done')}）"
+            text += f" (assets: {count('asset', 'done')})"
         bad = count(None, "failed", "skipped", "missing")
-        self._show(text + (f"，未取得 {bad}" if bad else ""), final)
+        self._show(text + (f", {bad} not retrieved" if bad else ""), final)
 
 
 def _paused(seconds: float, reason: str) -> None:
-    print(f"\nWayback 暂时拒绝请求，等待 {seconds:.0f} 秒后重试（{reason}）", file=sys.stderr, flush=True)
+    print(f"\nWayback is refusing requests; retrying in {seconds:.0f} seconds ({reason})", file=sys.stderr, flush=True)
 
 
 def _main_page(store: Store) -> tuple[str, str] | None:
@@ -149,10 +180,11 @@ def _open_store(state: Path, query: Query) -> Store:
     elif saved != settings:
         changed = ", ".join(k for k in settings if saved.get(k) != settings[k])
         store.close()
-        raise JobError(f"{state} 里有另一个未完成的任务（不同的条件：{changed}）。\n"
-                       "请用原来的参数继续，或换一个输出文件名，或删除该目录后重新开始。")
+        raise JobError(f"{state} holds an unfinished job with different options ({changed}).\n"
+                       "Use the original options to resume it, choose another output file, "
+                       "or delete that folder to start over.")
     elif resuming:
-        print("继续上次未完成的任务", file=sys.stderr)
+        print("Resuming the unfinished job", file=sys.stderr)
         store.retry_unfinished()
     return store
 
@@ -166,7 +198,7 @@ def export(args: argparse.Namespace, transport=None) -> int:
     query = Query(args.url, args.start, args.end, tuple(args.mime), tuple(args.status),
                   args.collapse, args.limit, args.with_assets)
     if output.exists() and not state.exists() and not args.overwrite and not args.dry_run:
-        raise JobError(f"{output} 已存在；加 --overwrite 可覆盖")
+        raise JobError(f"{output} already exists; use --overwrite to replace it")
 
     client = WaybackClient(delay=args.delay, retries=args.retries, max_size=args.max_size * 1024**2,
                            proxy=args.proxy, user_agent=args.user_agent, transport=transport, on_pause=_paused)
@@ -178,6 +210,8 @@ def export(args: argparse.Namespace, transport=None) -> int:
     try:
         list_captures(client, store, query, progress.listing)
         progress.listing(final=True)
+        if store.count("main"):
+            _show_estimate(store, args.with_assets)
         if args.dry_run:
             for r in store.db.execute("SELECT timestamp, url FROM captures ORDER BY id"):
                 print(r["timestamp"], r["url"])
@@ -185,7 +219,7 @@ def export(args: argparse.Namespace, transport=None) -> int:
         if not store.count("main"):
             store.close()
             shutil.rmtree(state)
-            raise JobError("没有找到符合条件的存档")
+            raise JobError("no matching captures found")
 
         warc = WarcOutput(state / "archive", store, args.warc_size * 1024**2)
         try:
@@ -198,8 +232,8 @@ def export(args: argparse.Namespace, transport=None) -> int:
         problems = store.problems()
         _write_report(report, problems)
         if not store.count("main", "done"):
-            raise JobError(f"一份存档都没有下载成功，详见 {report}")
-        print("打包中…", file=sys.stderr)
+            raise JobError(f"no capture could be downloaded; see {report}")
+        print("Packaging...", file=sys.stderr)
         build_wacz(store, state / "archive", output,
                    title=args.title or f"{args.url} (Wayback Machine)",
                    description=args.description, main_page=_main_page(store))
@@ -213,15 +247,15 @@ def export(args: argparse.Namespace, transport=None) -> int:
 
     if not retryable:
         shutil.rmtree(state)
-    print(f"已保存 {output}（{saved} 条记录，{output.stat().st_size / 1024**2:.1f} MB）")
+    print(f"Saved {output} (records: {saved}, {_size(output.stat().st_size)})")
     if absent:
-        print(f"{absent} 个素材在 Wayback 中没有存档")
+        print(f"Assets not in the Wayback Machine: {absent}")
     if lost:
-        print(f"{lost} 份存档无法取得")
+        print(f"Captures that could not be retrieved: {lost}")
     if retryable:
-        print(f"{retryable} 份下载失败或超过大小上限；再次运行同一命令可重试")
+        print(f"Failed or over the size limit: {retryable}; run the same command again to retry")
     if problems:
-        print(f"清单：{report}")
+        print(f"Details: {report}")
     return INCOMPLETE if retryable or lost else OK
 
 
@@ -233,10 +267,10 @@ def main(argv=None, transport=None) -> int:
     try:
         return export(args, transport)
     except KeyboardInterrupt:
-        print("\n已中断；再次运行同一命令可继续", file=sys.stderr)
+        print("\nInterrupted; run the same command again to resume", file=sys.stderr)
         return INTERRUPTED
     except (Unavailable, TransientError) as exc:
-        print(f"Wayback Machine 暂时不可用：{exc}\n进度已保存，稍后再次运行同一命令可继续", file=sys.stderr)
+        print(f"The Wayback Machine is unavailable: {exc}\nProgress is saved; run the same command later to resume", file=sys.stderr)
     except (JobError, CaptureError, OSError) as exc:
-        print(f"错误：{exc}", file=sys.stderr)
+        print(f"Error: {exc}", file=sys.stderr)
     return ERROR

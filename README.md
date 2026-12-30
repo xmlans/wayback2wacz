@@ -24,7 +24,7 @@ wayback2wacz "example.org/*" -o latest.wacz --collapse latest --with-assets
 # 单个页面，连同它用到的图片、样式和脚本（包括外站的）
 wayback2wacz "example.org/post/1" -o post.wacz --with-assets
 
-# 含所有子域名；先看看会下载什么
+# 含所有子域名；先看看会下载什么、大概多大
 wayback2wacz "*.example.org" -o all.wacz --dry-run
 ```
 
@@ -37,6 +37,7 @@ wayback2wacz "*.example.org" -o all.wacz --dry-run
 | `--status 200` | 只要某种状态码，可重复，支持 `"30?"` |
 | `--collapse` | 去重：`digest`（内容相同）、`daily`、`monthly`、`yearly` 保留最早一份；`latest` 每个网址只留最新一份 |
 | `--with-assets` | 补全页面素材 |
+| `--dry-run` | 只列出会下载的存档和预计大小，不下载 |
 | `--delay` / `--workers` | 请求间隔（默认 1 秒）和并发数（默认 2） |
 | `--max-size` | 跳过更大的文件，单位 MB（默认 1024） |
 
@@ -59,6 +60,7 @@ wayback2wacz "*.example.org" -o all.wacz --dry-run
 
 ## 已知限制
 
+- 预计大小由 Wayback 索引里的压缩后大小相加得出，不含 `--with-assets` 补全的素材。
 - 由 JavaScript 动态拼出网址的素材找不到，页面可能缺内容。
 - 素材取的是离页面时间最近的存档，可能与页面不是同一天。
 - 如果 Wayback 存下的素材本身就是 404，会原样保存，回放时仍然缺图，也不会列入失败清单。

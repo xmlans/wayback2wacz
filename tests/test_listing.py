@@ -4,9 +4,9 @@ from wayback2wacz.job import Query, list_captures
 from wayback2wacz.store import Store
 
 
-def row(key, ts, status="200", digest="D", mime="text/html"):
+def row(key, ts, status="200", digest="D", mime="text/html", length="100"):
     return {"urlkey": key, "timestamp": ts, "original": f"http://{key}/", "mimetype": mime,
-            "statuscode": status, "digest": digest}
+            "statuscode": status, "digest": digest, "length": length}
 
 
 ROWS = [row("a", "2001"), row("a", "2002", "404"), row("b", "2001"), row("b", "2003"),
@@ -62,3 +62,23 @@ def test_latest_with_limit():
     store = Store(":memory:")
     list_captures(Listing(3), store, Query("x", collapse="latest", limit=2))
     assert queued(store) == LATEST[:2]
+
+
+def test_size_estimate(tmp_path):
+    rows = [row("a", "2001", length="1000"), row("a", "2002", "-", mime="warc/revisit", length="50"),
+            row("b", "2001", "-", mime="warc/revisit", length="60"), row("c", "2001", length="-")]
+
+    class Rows(Listing):
+        def list_captures(self, url, start, end, resume):
+            yield rows[:1], "1"
+            yield rows[1:], None
+    store = Store(":memory:")
+    list_captures(Rows(1), store, Query("x"))
+    assert store.get("estimate") == [2000, 2]  # an unchanged capture is stored in full
+    store = Store(":memory:")
+    list_captures(Rows(1), store, Query("x", collapse="yearly", limit=1))
+    assert store.get("estimate") == [1000, 0]
+    store = Store(":memory:")
+    store.set(resume="1")  # listing begun by a version without estimates
+    store.add_main(rows, "none", None, resume=None)
+    assert store.get("estimate") is None
