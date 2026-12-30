@@ -51,7 +51,8 @@ class FakeWayback:
         status, mime, body, headers = self.captures[url, ts]
         date = datetime.strptime(ts + "+0000", "%Y%m%d%H%M%S%z")
         return httpx.Response(status, stream=httpx.ByteStream(body), headers={
-            "memento-datetime": format_datetime(date).replace("+0000", "GMT"), "content-type": mime,
+            "memento-datetime": format_datetime(date).replace("+0000", "GMT"),
+            **({"content-type": mime} if mime else {}),
             "content-length": str(len(body)), "link": f'<{url}>; rel="original"', **headers})
 
     def run(self, *args):
@@ -150,7 +151,7 @@ def test_latest_builds_one_snapshot_from_different_years(tmp_path, monkeypatch):
             .add("20230101000000", "http://e.com/", b"gone", status=404)
             .add("20120101000000", "http://e.com/a", b"<title>A</title>")
             .add("20110101000000", "http://e.com/moved", status=301, location="/x")
-            .add("20130101000000", "http://e.com/moved", status=301, location="/y"))
+            .add("20130101000000", "http://e.com/moved", mime="", status=301, location="/y"))
     out = tmp_path / "a.wacz"
     assert site.run("e.com/*", "-o", out, "--collapse", "latest") == cli.OK
     files, index = check(out, tmp_path, monkeypatch)
@@ -202,6 +203,44 @@ def test_resume_after_power_cut_redownloads_lost_records(site, tmp_path, monkeyp
     assert site.run("e.com/*", "-o", out) == cli.OK
     assert len(site.requests) == 2  # the failed capture and the truncated one
     assert len(check(out, tmp_path, monkeypatch)[1]) == 5
+
+
+def test_pack_only_then_resume(site, tmp_path, monkeypatch, capsys):
+    from wayback2wacz.warcout import WarcOutput
+    out, real, calls = tmp_path / "a.wacz", WarcOutput.write, []
+    assert site.run("e.com/*", "-o", out, "--pack-only") == cli.ERROR
+    assert list(tmp_path.iterdir()) == []
+
+    def stop_after_three(self, capture):
+        calls.append(1)
+        if len(calls) == 4:
+            self._writer()
+            self._file.write(b"half a record")
+            raise OSError("stopped")
+        return real(self, capture)
+    with monkeypatch.context() as m:
+        m.setattr(WarcOutput, "write", stop_after_three)
+        assert site.run("e.com/*", "-o", out, "--with-assets", "--workers", 1) == cli.ERROR
+    site.requests.clear()
+    assert site.run("e.com/*", "-o", out, "--pack-only") == cli.OK  # other options do not matter
+    assert site.requests == [] and "Not downloaded yet: 6" in capsys.readouterr().out
+    assert len(check(out, tmp_path, monkeypatch)[1]) == 3
+    assert site.run("e.com/*", "-o", out, "--with-assets") == cli.OK
+    assert len(check(out, tmp_path, monkeypatch)[1]) == 7
+
+
+def test_pack_only_while_the_job_is_running(site, tmp_path, monkeypatch):
+    out, seen = tmp_path / "a.wacz", []
+    real = cli.Progress.downloading
+
+    def pack_midway(self, final=False):
+        real(self, final)
+        if not seen and self.store.count(None, "done") == 2:
+            seen.append(site.run("e.com/*", "-o", out, "--pack-only"))
+            assert len(check(out, tmp_path, monkeypatch)[1]) == 2
+    monkeypatch.setattr(cli.Progress, "downloading", pack_midway)
+    assert site.run("e.com/*", "-o", out) == cli.OK
+    assert seen == [cli.OK] and len(check(out, tmp_path, monkeypatch)[1]) == 5
 
 
 def test_outage_aborts_and_keeps_progress(tmp_path):

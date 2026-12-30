@@ -29,6 +29,8 @@
 - 索引直接由 SQLite 按 urlkey、时间排序生成（surt.surt 计算 urlkey），不用 cdxj-indexer：
   它在 Windows 上用系统编码和 CRLF 写临时文件。测试里拿它做对照（它会多出一条 warcinfo）。
 - 索引格式同 py-wacz：indexes/index.cdx.gz（每 300 行一个 gzip 块，STORE）+ indexes/index.idx。
+- --pack-only 用一个 SQLite 读事务固定住当时的状态，每个 WARC 只复制到最后一条已提交记录为止，
+  所以任务运行中也能打包。
 - archive/ 必须 STORE；先写 .part 再改名。
 - 素材：按“网址 + 年月”去重，请求离页面时间最近的存档；CSS 和 iframe 递归，最多 3 层。
 - 失败清单写到 `<输出>.failures.csv`；有失败时退出码为 3（只缺素材不算）。

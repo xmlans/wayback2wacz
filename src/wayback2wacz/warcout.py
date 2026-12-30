@@ -26,9 +26,7 @@ class WarcOutput:
         self.folder, self.max_size = folder, max_size
         folder.mkdir(parents=True, exist_ok=True)
         # After a crash or power cut, either side may be ahead of the other.
-        for name in store.warc_sizes():
-            path = folder / name
-            store.requeue_beyond(name, path.stat().st_size if path.exists() else 0)
+        store.requeue_lost(folder)
         sizes = store.warc_sizes()
         for path in folder.glob("data-*.warc.gz"):
             with open(path, "r+b") as fh:

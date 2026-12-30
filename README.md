@@ -38,6 +38,7 @@ wayback2wacz "*.example.org" -o all.wacz --dry-run
 | `--collapse` | 去重：`digest`（内容相同）、`daily`、`monthly`、`yearly` 保留最早一份；`latest` 每个网址只留最新一份 |
 | `--with-assets` | 补全页面素材 |
 | `--dry-run` | 只列出会下载的存档和预计大小，不下载 |
+| `--pack-only` | 不下载，直接打包未完成任务里已有的部分 |
 | `--delay` / `--workers` | 请求间隔（默认 1 秒）和并发数（默认 2） |
 | `--max-size` | 跳过更大的文件，单位 MB（默认 1024） |
 
@@ -51,6 +52,8 @@ wayback2wacz "*.example.org" -o all.wacz --dry-run
 ## 中断和失败
 
 - 进度保存在 `<输出文件>.state/`。中断后**再次运行同一命令**就会继续，全部完成后该目录自动删除。
+- 不想等全部下完，可以在原命令后加 `--pack-only`：不下载，直接把已有的部分打包成 `.wacz`，之后仍可继续。
+  任务正在运行时，也可以在另一个窗口这样做。如果已经够用，删掉状态目录即可。
 - 没取到的存档列在 `<输出文件>.failures.csv`：`failed`（临时错误）和 `skipped`（超过大小上限）
   再次运行会重试；`missing` 表示 Wayback 没有或不提供。
 - 请求太快会被 Wayback 暂时拒绝连接。程序会自动等待 60 秒以上再试，并把请求间隔翻倍

@@ -85,6 +85,9 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("--title", help="title of the WACZ")
     g.add_argument("--description", default="", help="description of the WACZ (Markdown)")
     g.add_argument("--overwrite", action="store_true", help="replace an existing output file")
+    g.add_argument("--pack-only", action="store_true",
+                   help="write a WACZ from what an unfinished job has saved so far, without downloading; "
+                        "the job can still be resumed")
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     return p
 
@@ -189,6 +192,33 @@ def _open_store(state: Path, query: Query) -> Store:
     return store
 
 
+def _package(store: Store, state: Path, output: Path, args: argparse.Namespace) -> None:
+    print("Packaging...", file=sys.stderr)
+    build_wacz(store, state / "archive", output,
+               title=args.title or f"{store.get('query')['url']} (Wayback Machine)",
+               description=args.description, main_page=_main_page(store))
+
+
+def pack_only(args: argparse.Namespace, state: Path, output: Path) -> int:
+    if not (state / "state.db").exists():
+        raise JobError(f"there is no unfinished job at {state}")
+    store = Store(state / "state.db")
+    try:
+        store.requeue_lost(state / "archive")
+        store.freeze()
+        saved = store.count(None, "done")
+        left = store.count(None, "pending", "failed", "skipped")
+        if not saved:
+            raise JobError("nothing has been downloaded yet")
+        _package(store, state, output, args)
+    finally:
+        store.close()
+    print(f"Saved {output} (records: {saved}, {_size(output.stat().st_size)})")
+    print(f"Not downloaded yet: {left}; run the same command without --pack-only to continue,\n"
+          f"or delete {state} if this is enough")
+    return OK
+
+
 def export(args: argparse.Namespace, transport=None) -> int:
     output: Path = args.output
     if output.suffix.lower() != ".wacz":
@@ -197,6 +227,8 @@ def export(args: argparse.Namespace, transport=None) -> int:
     report = output.with_name(output.name + ".failures.csv")
     query = Query(args.url, args.start, args.end, tuple(args.mime), tuple(args.status),
                   args.collapse, args.limit, args.with_assets)
+    if args.pack_only:
+        return pack_only(args, state, output)
     if output.exists() and not state.exists() and not args.overwrite and not args.dry_run:
         raise JobError(f"{output} already exists; use --overwrite to replace it")
 
@@ -233,10 +265,7 @@ def export(args: argparse.Namespace, transport=None) -> int:
         _write_report(report, problems)
         if not store.count("main", "done"):
             raise JobError(f"no capture could be downloaded; see {report}")
-        print("Packaging...", file=sys.stderr)
-        build_wacz(store, state / "archive", output,
-                   title=args.title or f"{args.url} (Wayback Machine)",
-                   description=args.description, main_page=_main_page(store))
+        _package(store, state, output, args)
         retryable = store.count(None, "failed", "skipped")
         lost = store.count("main", "missing")
         absent = store.count("asset", "missing")

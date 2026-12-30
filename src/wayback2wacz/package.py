@@ -26,6 +26,8 @@ def cdxj_lines(store: Store) -> Iterator[str]:
         fields = {"url": r["saved_url"], "mime": r["mime"], "status": str(r["status"]),
                   "digest": r["digest"], "length": str(r["length"]), "offset": str(r["offset"]),
                   "filename": r["warc"]}
+        if not r["mime"]:
+            del fields["mime"]
         yield f"{r['urlkey']} {r['saved_ts']} {json.dumps(fields)}\n"
 
 
@@ -73,9 +75,10 @@ class _Package:
         return entry.digest
 
 
-def _read(path: Path) -> Iterator[bytes]:
+def _read(path: Path, size: int) -> Iterator[bytes]:
     with open(path, "rb") as fh:
-        while chunk := fh.read(CHUNK):
+        while size and (chunk := fh.read(min(size, CHUNK))):
+            size -= len(chunk)
             yield chunk
 
 
@@ -107,9 +110,9 @@ def build_wacz(store: Store, archive: Path, output: Path, *, title: str, descrip
     partial = output.with_name(output.name + ".part")
     package = _Package(partial)
     with package.zip:
-        for name in sorted(store.warc_sizes()):
-            path = archive / name
-            package.add(f"archive/{name}", _read(path), compress=False, size=path.stat().st_size)
+        # Stop at the last recorded capture: a running or crashed job may have written more.
+        for name, size in sorted(store.warc_sizes().items()):
+            package.add(f"archive/{name}", _read(archive / name, size), compress=False, size=size)
         idx: list[str] = []
         package.add("indexes/index.cdx.gz", _index_blocks(store, idx), compress=False)
         package.add("indexes/index.idx", (line.encode() for line in idx), compress=True)

@@ -182,6 +182,17 @@ class Store:
             self.db.execute("UPDATE captures SET state = 'pending', saved_url = NULL, saved_ts = NULL"
                             " WHERE state = 'done' AND warc = ? AND offset + length > ?", (warc, size))
 
+    def requeue_lost(self, archive: Path) -> None:
+        """Queue again whatever a power cut removed from the WARC files."""
+        for name in self.warc_sizes():
+            path = archive / name
+            self.requeue_beyond(name, path.stat().st_size if path.exists() else 0)
+
+    def freeze(self) -> None:
+        """Keep reading the current state even if a running job goes on changing it."""
+        self.db.execute("BEGIN")
+        self.count()
+
     def warc_sizes(self) -> dict[str, int]:
         return dict(self.db.execute(
             "SELECT warc, MAX(offset + length) FROM captures WHERE state = 'done' GROUP BY warc").fetchall())
